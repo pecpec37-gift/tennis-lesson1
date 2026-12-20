@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テニス実戦チェック</title>
+<meta name="claude:search" content="テニススクールの生徒とコーチが、練習回ごとのチェック項目を◎○△×で評価し合うスマホ向けアプリの試作。生徒は合言葉、コーチはパスワードでログインし、生徒が自己評価と気づきを提出、コーチが赤ペンで評価と修正ポイントを返す。記録はサーバーに保存され、別々のスマホで共有でき、回ごとの達成率の推移や自己評価とのズレを確認できる。紙の評価シートを置き換える上達カルテ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#0e1622);--card:light-dark(#fff,#16212f);--ink:light-dark(#152233,#e8eef6);--sub:light-dark(#5b6878,#9fb0c4);--line:light-dark(#dde3ea,#2a3a4f);--court:#1d4f91;--court2:light-dark(#e6eefa,#1a2c45);--ball:#d9f24b;--red:light-dark(#d1302a,#ff6b63);--redbg:light-dark(#fdeceb,#3a1c1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--court);color:#fff;padding:14px 0 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:0;font-weight:900}
+.lead{margin:6px 0 12px;color:#cfe0ff;font-size:14px}
+.user{display:flex;align-items:center;gap:8px;font-size:14px}
+.user b{background:var(--ball);color:#152233;border-radius:999px;padding:4px 12px}
+.hbtn{border:1px solid rgba(255,255,255,.4);background:none;color:#fff;border-radius:999px;padding:0 12px;min-height:40px;font-size:14px}
+.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 0 12px}
+.who label{font-size:14px;color:#cfe0ff}
+.who select{min-height:44px;border-radius:10px;border:0;padding:0 12px;background:#fff;color:#152233;font-size:16px;font-weight:700}
+nav.tabs{display:flex;gap:4px}
+nav.tabs button{flex:1;border:0;background:rgba(255,255,255,.1);color:#fff;padding:12px 6px;border-radius:12px 12px 0 0;font-weight:700;min-height:44px}
+nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>テニス実戦チェック</h1>
+      <div class="user" id="user" hidden><b id="user-name"></b><button class="hbtn" id="refresh">最新を読み込む</button><button class="hbtn" id="logout">ログアウト</button></div>
+    </div>
+    <p class="lead">生徒が先に自己評価 → コーチが赤ペンで評価。紙のシートをスマホで。</p>
+    <div class="who" id="who" hidden>
+      <label for="stu">評価する生徒</label>
+      <select id="stu"></select>
+    </div>
+    <nav class="tabs" role="tablist" id="tabs" hidden>
+      <button id="t-sheet" role="tab" aria-selected="true">評価シート</button>
+      <button id="t-prog" role="tab" aria-selected="false">上達の進捗</button>
+      <button id="t-set" role="tab" aria-selected="false">設定</button>
+    </nav>
+  </div>
+</header>
+
+<style>
+main{padding:16px 0 60px}
+.login{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.login .card{margin-top:0}
+.login h2{margin:0 0 4px;font-size:22px}
+.login p{margin:0 0 12px;font-size:14px;color:var(--sub)}
+.login input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);font-size:18px;letter-spacing:.05em;margin-bottom:10px}
+.login .btn{width:100%}
+.demo{background:var(--court2);border-radius:12px;padding:12px;font-size:14px;margin-top:14px}
+.err{color:var(--red);font-size:14px;min-height:1.6em;margin:0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.chip{flex:none;scroll-snap-align:start;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:8px 12px;text-align:left;min-height:44px;max-width:220px}
+.chip b{display:block;font-size:14px}
+.chip[aria-current=true]{border-color:var(--court);box-shadow:0 0 0 2px var(--court) inset}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;margin-top:2px}
+.st0{background:var(--line);color:var(--sub)}.st1{background:#fff3c4;color:#7a5a00}.st2{background:#d8f6d0;color:#1d6b14}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.shead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-end;border-bottom:3px solid var(--ink);padding-bottom:8px}
+.shead h2{margin:0;font-size:clamp(20px,4vw,26px);line-height:1.2}
+.shead input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px}
+.note{font-size:13px;color:var(--sub);margin:8px 0 0}
+h3{font-size:17px;margin:20px 0 8px}
+.items{display:grid;gap:10px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px}
+.item p{margin:0 0 8px;font-weight:700}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.col span{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+.col.c span{color:var(--red)}
+.marks{display:flex;gap:4px}
+.marks button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-size:20px;line-height:1;padding:0}
+.marks button[aria-pressed=true]{background:var(--court);color:#fff;border-color:var(--court)}
+.col.c .marks button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.marks button:disabled{cursor:default;opacity:.55}
+.marks button:disabled[aria-pressed=true]{opacity:1}
+.legend{font-size:13px;color:var(--sub);margin:8px 0 0}
+textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);font-size:16px;resize:vertical}
+textarea.red{color:var(--red);background:var(--redbg);border-color:var(--red)}
+.ro{border:1px dashed var(--line);border-radius:12px;padding:10px;min-height:48px;white-space:pre-wrap;background:var(--bg)}
+.ro.red{color:var(--red);border-color:var(--red);background:var(--redbg)}
+.ro:empty::before{content:"（未記入）";color:var(--sub)}
+.bar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);margin:16px -16px -16px;padding:12px 16px;border-radius:0 0 16px 16px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.btn{min-height:44px;border:0;border-radius:12px;padding:0 18px;font-weight:700;background:var(--court);color:#fff}
+.btn.red{background:var(--red)}
+.btn.ghost{background:var(--court2);color:var(--ink)}
+.btn:disabled{opacity:.6}
+.msg{font-size:14px;color:var(--sub)}
+.wait{background:#fff3c4;color:#7a5a00;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
+.sync{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#152233;color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.sync.bad{background:var(--red)}
+</style>
+<main class="wrap">
+  <section id="v-login" hidden>
+    <div class="login">
+      <form class="card" id="f-stu">
+        <h2>生徒の方</h2>
+        <p>コーチから受け取った「合言葉」を入力してください。</p>
+        <input id="in-code" autocomplete="off" autocapitalize="characters" placeholder="合言葉（6文字）" aria-label="合言葉">
+        <button class="btn" type="submit">はじめる</button>
+      </form>
+      <form class="card" id="f-coa">
+        <h2>コーチの方</h2>
+        <p>コーチ用パスワードを入力してください。</p>
+        <input id="in-pass" type="password" autocomplete="current-password" placeholder="パスワード" aria-label="コーチ用パスワード">
+        <button class="btn red" type="submit">ログイン</button>
+      </form>
+    </div>
+    <p class="err" id="login-err" role="alert"></p>
+    <div class="demo" id="demo-hint" hidden>
+      <b>デモモードで動いています</b>（サーバー未設定。記録はこの端末だけに保存）<br>
+      生徒の合言葉：<b>HANA26</b>（田中 花子）／ <b>KEN226</b>（佐藤 健）　コーチ：<b>coach</b>
+    </div>
+  </section>
+  <section id="v-sheet" hidden></section>
+  <section id="v-prog" hidden></section>
+  <section id="v-set" hidden></section>
+  <div class="sync" id="sync" hidden></div>
+</main>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{background:var(--court);color:#fff;border-radius:14px;padding:12px}
+.kpi:nth-child(2){background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.kpi:nth-child(3){background:var(--ball);color:#152233}
+.kpi small{display:block;font-size:13px;opacity:.85}
+.kpi b{font-size:clamp(26px,6vw,38px);line-height:1.1}
+.chart{width:100%;height:220px;display:block}
+.lg{display:flex;gap:14px;font-size:13px;color:var(--sub);flex-wrap:wrap}
+.lg i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:4px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--sub);font-weight:700}
+td.m{text-align:center;font-size:18px;white-space:nowrap}
+td.m em{font-style:normal;color:var(--red)}
+.gap{font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:4px}
+.gap.hi{background:#fff3c4;color:#7a5a00}.gap.lo{background:#dbe8ff;color:#1d4f91}
+.hist{display:grid;gap:10px}
+.hist div{border-left:4px solid var(--red);padding:4px 0 4px 10px}
+.hist b{font-size:13px;color:var(--sub);display:block}
+.hist p{margin:0;white-space:pre-wrap}
+.hist p.r{color:var(--red)}
+.empty{color:var(--sub);padding:20px 0;text-align:center}
+.form{display:grid;gap:8px}
+.form input,.row input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row > *{flex:1 1 160px}
+.list{display:grid;gap:6px;margin:8px 0}
+.list > div{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.code{font-family:ui-monospace,monospace;background:var(--court2);border-radius:6px;padding:2px 8px;font-weight:700;letter-spacing:.08em}
+.x{border:0;background:none;color:var(--red);min-height:40px;min-width:40px;font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:4.5em;margin-inline-start:-5em;color:var(--sub);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script>
+{
+/* ====== 設定：GASのウェブアプリURL（…/exec）を貼り付け。空ならデモモード ====== */
+const API_URL='https://script.google.com/macros/s/AKfycbyt65WomjpQh6wC2Gcq0a0dr3fzdnvzkCyW68W7sdUzrRJu3Mrv8isS6bG7V2tFPyHQ/exec';
+/* ============================================================================ */
+
+const DEMO=!API_URL;
+const SKEY='tennis-eval-session', LKEY='tennis-eval-demo-v2';
+const MK=['◎','○','△','×'], PT={'◎':3,'○':2,'△':1,'×':0};
+const STU_F=['date','self','good','issue','sDone'], COA_F=['coach','coachNote','cDone'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const $=id=>document.getElementById(id);
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+
+/* ---------- デモ用：端末内でサーバーと同じ動きをする ---------- */
+function demoSample(){
+  const items1=['後衛・前衛の基本ポジションがわかる','相手の後衛・前衛の位置を確認できる','打球後に止まらず、次の位置へ動ける','相手が打つ前に、相手の体勢を見られる','ペアと同じ場所に寄らず、空いた場所を守れる'];
+  return {
+    students:[{id:'s1',name:'田中 花子',code:'HANA26'},{id:'s2',name:'佐藤 健',code:'KEN226'}],
+    templates:[
+      {id:'t1',no:1,title:'雁行陣',items:items1},
+      {id:'t2',no:2,title:'雁行陣（前衛の動き）',items:['ボールの位置に合わせて前衛が左右に動ける','チャンスボールでポーチに出られる','ロブを上げられたらペアに声をかけられる','相手が打つ前に、相手の体勢を見られる','ペアと同じ場所に寄らず、空いた場所を守れる']},
+      {id:'t3',no:3,title:'並行陣への移行',items:['アプローチ後に2人で前に詰められる','ペアと平行の位置を保てる','センターのボールを譲り合わない','相手が打つ前に、相手の体勢を見られる']}
+    ],
+    records:{
+      's1|t1':{sid:'s1',tid:'t1',date:'2026-11-29',self:['○','△','△','×','△'],coach:['◎','○','△','△','×'],good:'前衛と後衛の立ち位置がイメージできた。',issue:'打ったあと見とれて止まってしまう。',coachNote:'打ったら「1歩戻る」を口ぐせに。\nペアが右に動いたら自分は左を空けない。',sDone:true,cDone:true},
+      's1|t2':{sid:'s1',tid:'t2',date:'2026-12-06',self:['○','△','○','△','○'],coach:['○','△','◎','○','○'],good:'ロブの声かけができるようになった。',issue:'ポーチに出るタイミングが遅い。',coachNote:'相手のラケットが後ろに引けた瞬間にスタート。\n体勢を見る意識がだいぶ良くなった！',sDone:true,cDone:true},
+      's1|t3':{sid:'s1',tid:'t3',date:'2026-12-13',self:['○','△','○','○'],coach:[],good:'2人で前に詰める感覚がつかめた。',issue:'センターのボールでお見合いした。',coachNote:'',sDone:true,cDone:false},
+      's2|t1':{sid:'s2',tid:'t1',date:'2026-11-29',self:['◎','○','○','△','○'],coach:['○','△','△','×','△'],good:'ポジションは理解できた。',issue:'',coachNote:'自己評価が高めです。一緒に動画で確認しましょう。\n特に打球後の動き出しを意識して。',sDone:true,cDone:true}
+    }
+  };
+}
+function demoApi(action,d,a){
+  const L=ls.get(LKEY)||demoSample();
+  let who=null;
+  if(a?.role==='coach'&&a.pass==='coach')who={role:'coach',name:'コーチ'};
+  if(a?.role==='student'){const s=L.students.find(s=>s.code===String(a.code||'').trim().toUpperCase());if(s)who={role:'student',sid:s.id,name:s.name}}
+  if(!who)throw new Error('auth');
+  const coachOnly=()=>{if(who.role!=='coach')throw new Error('forbidden')};
+  const done=r=>{ls.set(LKEY,L);return r};
+  switch(action){
+    case 'load':return {who,
+      students:who.role==='coach'?L.students:L.students.filter(s=>s.id===who.sid).map(s=>({id:s.id,name:s.name})),
+      templates:L.templates,
+      records:Object.values(L.records).filter(r=>who.role==='coach'||r.sid===who.sid)};
+    case 'saveRecord':{if(who.role==='student'&&d.sid!==who.sid)throw new Error('forbidden');
+      const k=d.sid+'|'+d.tid,r=L.records[k]||={sid:d.sid,tid:d.tid};
+      for(const f of (who.role==='coach'?COA_F:STU_F))if(f in d.fields)r[f]=d.fields[f];
+      return done({record:r})}
+    case 'addStudent':{coachOnly();const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code;do{code=Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join('')}while(L.students.some(s=>s.code===code));
+      L.students.push({id:'s'+Date.now(),name:d.name,code});return done({})}
+    case 'delStudent':coachOnly();L.students=L.students.filter(s=>s.id!==d.id);for(const k in L.records)if(k.startsWith(d.id+'|'))delete L.records[k];return done({});
+    case 'addTemplate':coachOnly();L.templates.push({id:'t'+Date.now(),no:+d.no||1,title:d.title,items:d.items});return done({});
+    case 'delTemplate':coachOnly();L.templates=L.templates.filter(t=>t.id!==d.id);for(const k in L.records)if(k.endsWith('|'+d.id))delete L.records[k];return done({});
+  }
+  throw new Error('unknown_action');
+}
+
+/* ---------- 通信 ---------- */
+let sess=ls.get(SKEY);
+async function call(action,d={}){
+  if(DEMO)return demoApi(action,d,sess);
+  const res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,auth:sess,...d})});
+  const j=await res.json();
+  if(!j.ok)throw new Error(j.error||'error');
+  return j;
+}
+const errText=e=>{const m=e?.message||String(e);return m==='auth'?'合言葉またはパスワードが違います':m==='forbidden'?'この操作はできません':/Failed to fetch|NetworkError|Load failed/i.test(m)?'サーバーにつながりません。電波の良い所で「最新を読み込む」を押してください':m};
+let syncTimer;
+function sync(text,bad,keep){const el=$('sync');el.textContent=text;el.className='sync'+(bad?' bad':'');el.hidden=!text;clearTimeout(syncTimer);if(text&&!keep)syncTimer=setTimeout(()=>el.hidden=true,bad?6000:1800)}
+
+/* ---------- 状態 ---------- */
+let who=null;
+let db={students:[],templates:[],records:{}};
+const ui={tab:'sheet',stu:'',tpl:''};
+const rec=(s,t)=>db.records[s+'|'+t];
+const getRec=(s,t)=>db.records[s+'|'+t]||={sid:s,tid:t,date:today(),self:[],coach:[],good:'',issue:'',coachNote:'',sDone:false,cDone:false};
+const tplById=id=>db.templates.find(t=>t.id===id);
+const sorted=()=>[...db.templates].sort((a,b)=>a.no-b.no);
+const status=r=>!r||!r.sDone&&!r.cDone?0:r.cDone?2:1;
+const stLabel=['未記入','生徒記入済','コーチ評価済'];
+const pct=arr=>{const v=(arr||[]).filter(m=>m in PT);return v.length?Math.round(v.reduce((a,m)=>a+PT[m],0)/(v.length*3)*100):null};
+const isCoach=()=>who?.role==='coach';
+
+function applyLoad(j){
+  who=j.who;db.students=j.students||[];db.templates=(j.templates||[]).map(t=>({...t,no:+t.no||0}));
+  const keep=pending.size?db.records:{};db.records={};
+  for(const r of j.records||[]){const k=r.sid+'|'+r.tid;db.records[k]=pending.has(k)&&keep[k]?keep[k]:{date:'',self:[],coach:[],good:'',issue:'',coachNote:'',...r}}
+  if(!isCoach())ui.stu=who.sid;else if(!db.students.some(s=>s.id===ui.stu))ui.stu=db.students[0]?.id||'';
+  if(!tplById(ui.tpl))ui.tpl=sorted().find(t=>status(rec(ui.stu,t.id))<2)?.id||sorted()[0]?.id||'';
+  if(!isCoach()&&ui.tab==='set')ui.tab='sheet';
+}
+async function reload(quiet){
+  if(!sess)return;
+  if(!quiet)sync('読み込み中…',false,true);
+  try{const j=await call('load');applyLoad(j);render();if(!quiet)sync('最新の内容です')}
+  catch(e){if(e.message==='auth'){logout();$('login-err').textContent=errText(e)}else sync(errText(e),true)}
+}
+
+/* ---------- 保存（入力したら自動で保存） ---------- */
+const pending=new Map();
+function scheduleSave(sid,tid){const k=sid+'|'+tid;clearTimeout(pending.get(k));pending.set(k,setTimeout(()=>flush(sid,tid),900));sync('保存待ち…',false,true)}
+async function flush(sid,tid,extra){
+  const k=sid+'|'+tid;clearTimeout(pending.get(k));
+  const r=getRec(sid,tid);if(extra)Object.assign(r,extra);
+  const fields={};for(const f of (isCoach()?COA_F:STU_F))fields[f]=r[f];
+  sync('保存中…',false,true);
+  try{await call('saveRecord',{sid,tid,fields});pending.delete(k);sync('保存しました ✓');return true}
+  catch(e){pending.delete(k);sync('保存できませんでした：'+errText(e),true);return false}
+}
+
+/* ---------- 画面 ---------- */
+function renderHeader(){
+  const inn=!!who;
+  $('v-login').hidden=inn;$('demo-hint').hidden=!DEMO;
+  $('user').hidden=!inn;$('tabs').hidden=!inn;$('who').hidden=!inn||!isCoach();
+  if(!inn){for(const t of ['sheet','prog','set'])$('v-'+t).hidden=true;return}
+  $('user-name').textContent=isCoach()?'コーチ':(who.name+' さん');
+  $('t-set').hidden=!isCoach();
+  $('stu').innerHTML=db.students.map(s=>`<option value="${esc(s.id)}"${s.id===ui.stu?' selected':''}>${esc(s.name)}</option>`).join('')||'<option value="">（設定で生徒を登録してください）</option>';
+  for(const t of ['sheet','prog','set']){$('t-'+t).setAttribute('aria-selected',ui.tab===t);$('v-'+t).hidden=ui.tab!==t}
+}
+
+function markBtns(field,vals,i,enabled){
+  return `<div class="marks" role="group">${MK.map(m=>`<button data-f="${field}" data-i="${i}" data-m="${m}" aria-pressed="${vals[i]===m}" aria-label="${m}"${enabled?'':' disabled'}>${m}</button>`).join('')}</div>`;
+}
+
+function renderSheet(){
+  const v=$('v-sheet');
+  if(!ui.stu||!db.templates.length){v.innerHTML=`<p class="empty">${isCoach()?'設定タブで生徒と練習回を登録してください。':'まだ練習回が登録されていません。'}</p>`;return}
+  const chips=sorted().map(t=>{const st=status(rec(ui.stu,t.id));return `<button class="chip" data-tpl="${esc(t.id)}" aria-current="${t.id===ui.tpl}"><b>第${t.no}回｜${esc(t.title)}</b><span class="st st${st}">${stLabel[st]}</span></button>`}).join('');
+  const t=tplById(ui.tpl)||sorted()[0];ui.tpl=t.id;
+  const r=getRec(ui.stu,t.id),C=isCoach(),S=!C;
+  const name=db.students.find(s=>s.id===ui.stu)?.name||'';
+  const items=t.items.map((it,i)=>`<div class="item"><p>${esc(it)}</p><div class="cols">
+      <div class="col"><span>自己評価</span>${markBtns('self',r.self||[],i,S)}</div>
+      <div class="col c"><span>コーチ評価</span>${S&&!r.cDone?'<div class="ro" style="min-height:44px;padding:8px;font-size:13px">評価待ち</div>':markBtns('coach',r.coach||[],i,C)}</div>
+    </div></div>`).join('');
+  const area=(key,label,edit,red,ph)=>`<h3>${label}</h3>${edit?`<textarea id="f-${key}" data-k="${key}" class="${red?'red':''}" placeholder="${ph}">${esc(r[key])}</textarea>`:`<div class="ro${red?' red':''}">${esc(r[key])}</div>`}`;
+  v.innerHTML=`<div class="chips" role="list">${chips}</div>
+  <div class="card">
+    <div class="shead"><h2>第${t.no}回｜${esc(t.title)}<br><small style="font-size:15px;font-weight:400">${esc(name)} さん</small></h2>
+      <label style="font-size:13px;color:var(--sub)">実施日<br><input type="date" id="f-date" value="${esc(r.date)}"${S?'':' disabled'}></label></div>
+    <p class="note">本人が先に自己評価 → コーチが赤ペンで評価</p>
+    ${C&&!r.sDone?'<div class="wait">この生徒はまだ自己評価を提出していません。先にコーチ評価を入れることもできます。</div>':''}
+    <h3>① 第${t.no}回の到達目標</h3>
+    <div class="items">${items}</div>
+    <p class="legend">◎ 安定してできた ／ ○ できた ／ △ ときどきできた ／ × できなかった</p>
+    ${area('good','② 今日できるようになったこと（本人記入）',S,false,'例）前衛の立ち位置がわかった')}
+    ${area('issue','③ 自分で感じた課題（本人記入）',S,false,'例）打ったあと止まってしまう')}
+    ${C||r.cDone?area('coachNote','④ コーチからの個別修正ポイント（赤ペン）',C,true,'次回までに意識してほしいこと'):'<h3>④ コーチからの個別修正ポイント（赤ペン）</h3><div class="ro" style="color:var(--sub)">コーチの評価が届くとここに表示されます</div>'}
+    <div class="bar"><span class="msg" id="msg">${S?(r.sDone?'提出済み（直すと自動で保存されます）':'入力は自動保存されます。書けたら「提出」'):(r.cDone?'返却済み（直すと自動で保存されます）':'入力は自動保存されます。書けたら「返却」')}</span>
+      <button class="btn${C?' red':''}" id="submit">${S?(r.sDone?'提出済み ✓':'コーチに提出'):(r.cDone?'返却済み ✓':'生徒に返却')}</button></div>
+  </div>`;
+}
+
+function renderProg(){
+  const v=$('v-prog');
+  const name=db.students.find(s=>s.id===ui.stu)?.name;
+  if(!name){v.innerHTML='<p class="empty">生徒を登録してください。</p>';return}
+  const rows=sorted().map(t=>({t,r:rec(ui.stu,t.id)})).filter(x=>x.r&&(x.r.sDone||x.r.cDone));
+  if(!rows.length){v.innerHTML=`<p class="empty">${esc(name)} さんの記録はまだありません。</p>`;return}
+  const lastC=[...rows].reverse().find(x=>x.r.cDone),first=rows.find(x=>x.r.cDone);
+  const diff=lastC&&first&&lastC!==first?pct(lastC.r.coach)-pct(first.r.coach):null;
+  let gapSum=0,gapN=0;
+  rows.filter(x=>x.r.cDone).forEach(x=>x.t.items.forEach((_,i)=>{const a=x.r.self?.[i],b=x.r.coach?.[i];if(a in PT&&b in PT){gapSum+=PT[a]-PT[b];gapN++}}));
+  const g=gapN?gapSum/gapN:0,gapTxt=!gapN?'—':g>0.4?'高め':g<-0.4?'控えめ':'一致';
+  const tbl=rows.map(({t,r})=>t.items.map((it,i)=>{const a=r.self?.[i]||'',b=r.cDone?(r.coach?.[i]||''):'';let gp='';if(a in PT&&b in PT){const d=PT[a]-PT[b];if(d>=2)gp='<span class="gap hi">自己評価が高め</span>';else if(d<=-2)gp='<span class="gap lo">もっと自信を</span>'}
+    return `<tr><td>第${t.no}回 ${esc(t.title)}</td><td>${esc(it)}${gp}</td><td class="m">${esc(a)||'－'}</td><td class="m"><em>${esc(b)||'－'}</em></td></tr>`}).join('')).join('');
+  const hist=[...rows].reverse().filter(x=>x.r.issue||x.r.cDone&&x.r.coachNote).map(({t,r})=>`<div><b>第${t.no}回 ${esc(r.date)}</b>${r.issue?`<p>課題：${esc(r.issue)}</p>`:''}${r.cDone&&r.coachNote?`<p class="r">${esc(r.coachNote)}</p>`:''}</div>`).join('');
+  v.innerHTML=`<div class="kpis">
+    <div class="kpi"><small>最新のコーチ評価</small><b>${lastC?pct(lastC.r.coach)+'%':'—'}</b><small>${lastC?'第'+lastC.t.no+'回':'評価待ち'}${diff!=null?`（初回から${diff>=0?'+':''}${diff}）`:''}</small></div>
+    <div class="kpi"><small>記録した回</small><b>${rows.length}</b><small>回（全${db.templates.length}回）</small></div>
+    <div class="kpi"><small>自己評価の傾向</small><b>${gapTxt}</b><small>コーチ評価との比較</small></div>
+  </div>
+  <div class="card"><h3 style="margin-top:0">達成率の推移（◎=3 ○=2 △=1 ×=0 で換算）</h3>
+    <div class="lg"><span><i style="background:var(--court)"></i>自己評価</span><span><i style="background:var(--red)"></i>コーチ評価</span></div>
+    <svg class="chart" id="chart" role="img" aria-label="回ごとの達成率グラフ"></svg></div>
+  <div class="card"><h3 style="margin-top:0">項目ごとの評価</h3>
+    <table class="stack"><thead><tr><th>回</th><th>項目</th><th>自己</th><th>コーチ</th></tr></thead><tbody>${tbl}</tbody></table></div>
+  <div class="card"><h3 style="margin-top:0">課題と赤ペンの履歴（新しい順）</h3><div class="hist">${hist||'<p class="empty">まだありません</p>'}</div></div>`;
+  chartRows=rows;drawChart();ro.observe($('chart'));
+}
+
+let chartRows=[];
+function drawChart(){const svg=$('chart');if(!svg||!chartRows.length)return;
+  const W=svg.clientWidth||600,H=220,L=36,R=16,T=18,B=30;
+  const n=chartRows.length,x=i=>n===1?L+(W-L-R)/2:L+i*(W-L-R)/(n-1),y=p=>T+(100-p)*(H-T-B)/100;
+  const grid=[0,50,100].map(p=>`<line x1="${L}" x2="${W-R}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${L-6}" y="${y(p)+4}" font-size="12" text-anchor="end" fill="var(--sub)">${p}%</text>`).join('');
+  const line=(key,col)=>{const pts=chartRows.map((r,i)=>{const p=key==='coach'&&!r.r.cDone?null:pct(r.r[key]);return p==null?null:[x(i),y(p),p]}).filter(Boolean);
+    return `<polyline fill="none" stroke="${col}" stroke-width="3" points="${pts.map(p=>p[0]+','+p[1]).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${col}"/><text x="${p[0]}" y="${p[1]-10}" font-size="12" text-anchor="middle" fill="${col}" font-weight="700">${p[2]}</text>`).join('')};
+  const lbl=chartRows.map((r,i)=>`<text x="${x(i)}" y="${H-8}" font-size="12" text-anchor="middle" fill="var(--sub)">第${r.t.no}回</text>`).join('');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=grid+lbl+line('self','var(--court)')+line('coach','var(--red)');
+}
+const ro=new ResizeObserver(()=>drawChart());
+
+function renderSet(){
+  const v=$('v-set');
+  v.innerHTML=`<div class="card"><h3 style="margin-top:0">生徒の登録と合言葉</h3>
+    <p class="note" style="margin-top:0">生徒を追加すると合言葉が自動で作られます。合言葉を生徒に伝えると、生徒は自分のスマホでログインできます。</p>
+    <div class="list">${db.students.map(s=>`<div><span>${esc(s.name)}　<span class="code">${esc(s.code)}</span></span><button class="x" data-del-stu="${esc(s.id)}">削除</button></div>`).join('')||'<p class="msg">まだいません</p>'}</div>
+    <div class="row"><input id="new-stu" placeholder="生徒の名前" aria-label="生徒の名前"><button class="btn" id="add-stu" style="flex:0 0 auto">追加</button></div></div>
+  <div class="card"><h3 style="margin-top:0">練習回（チェック項目）の作成</h3>
+    <div class="list">${sorted().map(t=>`<div><span>第${t.no}回｜${esc(t.title)}（${t.items.length}項目）</span><button class="x" data-del-tpl="${esc(t.id)}">削除</button></div>`).join('')}</div>
+    <div class="form"><div class="row"><input id="new-no" type="number" min="1" aria-label="回" style="flex:0 0 90px" value="${Math.max(0,...db.templates.map(t=>t.no))+1}"><input id="new-title" placeholder="テーマ（例：並行陣）" aria-label="テーマ"></div>
+    <textarea id="new-items" placeholder="チェック項目を1行に1つずつ" aria-label="チェック項目"></textarea>
+    <button class="btn" id="add-tpl">この回を追加</button></div></div>
+  ${DEMO?'<div class="card"><h3 style="margin-top:0">デモデータ</h3><button class="btn ghost" id="reset">サンプルに戻す</button><p class="msg" id="clr-msg"></p></div>':''}`;
+}
+
+function render(){renderHeader();if(!who)return;if(ui.tab==='sheet')renderSheet();if(ui.tab==='prog')renderProg();if(ui.tab==='set'&&isCoach())renderSet()}
+
+function logout(){sess=null;who=null;ls.del(SKEY);db={students:[],templates:[],records:{}};ui.stu='';ui.tpl='';ui.tab='sheet';render()}
+async function login(a){
+  $('login-err').textContent='';sess=a;
+  try{const j=await call('load');ls.set(SKEY,a);applyLoad(j);render();$('in-pass').value='';$('in-code').value=''}
+  catch(e){sess=null;$('login-err').textContent=errText(e)}
+}
+
+/* ---------- 操作 ---------- */
+$('f-stu').addEventListener('submit',e=>{e.preventDefault();const c=$('in-code').value.trim().toUpperCase();if(c)login({role:'student',code:c})});
+$('f-coa').addEventListener('submit',e=>{e.preventDefault();const p=$('in-pass').value;if(p)login({role:'coach',pass:p})});
+$('stu').addEventListener('change',e=>{ui.stu=e.target.value;ui.tpl='';ui.tpl=sorted().find(t=>status(rec(ui.stu,t.id))===1)?.id||sorted()[0]?.id||'';render()});
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||b.closest('form'))return;
+  if(b.id==='logout'){logout();return}
+  if(b.id==='refresh'){reload();return}
+  if(b.id?.startsWith('t-')){ui.tab=b.id.slice(2);render();return}
+  if(b.dataset.tpl){ui.tpl=b.dataset.tpl;render();return}
+  if(b.dataset.m){const r=getRec(ui.stu,ui.tpl),f=b.dataset.f,i=+b.dataset.i;r[f]=r[f]||[];r[f][i]=r[f][i]===b.dataset.m?'':b.dataset.m;
+    b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',r[f][i]===x.dataset.m));scheduleSave(ui.stu,ui.tpl);return}
+  if(b.id==='submit'){const r=getRec(ui.stu,ui.tpl),t=tplById(ui.tpl),C=isCoach(),arr=(C?r.coach:r.self)||[];
+    const miss=t.items.filter((_,i)=>!(arr[i] in PT)).length;
+    if(miss&&b.dataset.ok!=='1'){$('msg').textContent=`未評価の項目が${miss}つあります。このまま送るならもう一度押してください。`;b.dataset.ok='1';return}
+    b.disabled=true;const ok=await flush(ui.stu,ui.tpl,C?{cDone:true}:{sDone:true});
+    if(ok){render();$('msg').textContent=C?'生徒に返却しました ✓':'コーチに提出しました ✓'}else{b.disabled=false}
+    return}
+  const act=async(action,d,okMsg)=>{b.disabled=true;sync('保存中…',false,true);try{await call(action,d);await reload(true);sync(okMsg||'保存しました ✓')}catch(err){sync(errText(err),true);b.disabled=false}};
+  if(b.id==='add-stu'){const n=$('new-stu').value.trim();if(n)act('addStudent',{name:n},'生徒を追加しました ✓');return}
+  if(b.dataset.delStu){if(b.dataset.ok!=='1'){b.textContent='本当に削除（記録も消えます）';b.dataset.ok='1';return}act('delStudent',{id:b.dataset.delStu},'削除しました');return}
+  if(b.id==='add-tpl'){const title=$('new-title').value.trim(),items=$('new-items').value.split('\n').map(s=>s.trim()).filter(Boolean),no=+$('new-no').value||1;
+    if(!title||!items.length){$('new-title').focus();sync('テーマとチェック項目を入力してください',true);return}act('addTemplate',{no,title,items},'練習回を追加しました ✓');return}
+  if(b.dataset.delTpl){if(b.dataset.ok!=='1'){b.textContent='本当に削除（記録も消えます）';b.dataset.ok='1';return}act('delTemplate',{id:b.dataset.delTpl},'削除しました');return}
+  if(b.id==='reset'){if(b.dataset.ok!=='1'){b.dataset.ok='1';$('clr-msg').textContent='今の記録は消えます。よければもう一度押してください。';return}ls.del(LKEY);reload()}
+});
+document.addEventListener('input',e=>{
+  if(!who||!ui.stu||!ui.tpl)return;
+  const k=e.target.dataset?.k;if(k){getRec(ui.stu,ui.tpl)[k]=e.target.value;scheduleSave(ui.stu,ui.tpl)}
+  if(e.target.id==='f-date'){getRec(ui.stu,ui.tpl).date=e.target.value;scheduleSave(ui.stu,ui.tpl)}
+});
+// アプリに戻ってきたら最新を読み込む（入力中・保存待ちのときは読まない）
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&who&&!pending.size&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||''))reload(true)});
+
+const h=window.claude?.hot;
+h?.snapshot?.(()=>({ui}));
+const start=d=>{if(d?.ui)Object.assign(ui,d.ui);render();if(sess)reload()};
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+</body>
+</html>
