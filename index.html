@@ -178,7 +178,7 @@ const API_URL='https://script.google.com/macros/s/AKfycbyt65WomjpQh6wC2Gcq0a0dr3
 const DEMO=!API_URL;
 const SKEY='tennis-eval-session', LKEY='tennis-eval-demo-v2';
 const MK=['◎','○','△','×'], PT={'◎':3,'○':2,'△':1,'×':0};
-const STU_F=['date','self','good','issue','sDone'], COA_F=['coach','coachNote','cDone'];
+const STU_F=['date','self','good','issue','next','sDone'], COA_F=['coach','coachNote','cDone'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const $=id=>document.getElementById(id);
@@ -195,7 +195,7 @@ function demoSample(){
       {id:'t3',no:3,title:'並行陣への移行',items:['アプローチ後に2人で前に詰められる','ペアと平行の位置を保てる','センターのボールを譲り合わない','相手が打つ前に、相手の体勢を見られる']}
     ],
     records:{
-      's1|t1':{sid:'s1',tid:'t1',date:'2026-11-29',self:['○','△','△','×','△'],coach:['◎','○','△','△','×'],good:'前衛と後衛の立ち位置がイメージできた。',issue:'打ったあと見とれて止まってしまう。',coachNote:'打ったら「1歩戻る」を口ぐせに。\nペアが右に動いたら自分は左を空けない。',sDone:true,cDone:true},
+      's1|t1':{sid:'s1',tid:'t1',date:'2026-11-29',self:['○','△','△','×','△'],coach:['◎','○','△','△','×'],good:'前衛と後衛の立ち位置がイメージできた。',issue:'打ったあと見とれて止まってしまう。',coachNote:'打ったら「1歩戻る」を口ぐせに。\nペアが右に動いたら自分は左を空けない。',next:'打ったら1歩戻るを毎球意識する。',sDone:true,cDone:true},
       's1|t2':{sid:'s1',tid:'t2',date:'2026-12-06',self:['○','△','○','△','○'],coach:['○','△','◎','○','○'],good:'ロブの声かけができるようになった。',issue:'ポーチに出るタイミングが遅い。',coachNote:'相手のラケットが後ろに引けた瞬間にスタート。\n体勢を見る意識がだいぶ良くなった！',sDone:true,cDone:true},
       's1|t3':{sid:'s1',tid:'t3',date:'2026-12-13',self:['○','△','○','○'],coach:[],good:'2人で前に詰める感覚がつかめた。',issue:'センターのボールでお見合いした。',coachNote:'',sDone:true,cDone:false},
       's2|t1':{sid:'s2',tid:'t1',date:'2026-11-29',self:['◎','○','○','△','○'],coach:['○','△','△','×','△'],good:'ポジションは理解できた。',issue:'',coachNote:'自己評価が高めです。一緒に動画で確認しましょう。\n特に打球後の動き出しを意識して。',sDone:true,cDone:true}
@@ -246,7 +246,7 @@ let who=null;
 let db={students:[],templates:[],records:{}};
 const ui={tab:'sheet',stu:'',tpl:''};
 const rec=(s,t)=>db.records[s+'|'+t];
-const getRec=(s,t)=>db.records[s+'|'+t]||={sid:s,tid:t,date:today(),self:[],coach:[],good:'',issue:'',coachNote:'',sDone:false,cDone:false};
+const getRec=(s,t)=>db.records[s+'|'+t]||={sid:s,tid:t,date:today(),self:[],coach:[],good:'',issue:'',coachNote:'',next:'',sDone:false,cDone:false};
 const tplById=id=>db.templates.find(t=>t.id===id);
 const sorted=()=>[...db.templates].sort((a,b)=>a.no-b.no);
 const status=r=>!r||!r.sDone&&!r.cDone?0:r.cDone?2:1;
@@ -257,7 +257,7 @@ const isCoach=()=>who?.role==='coach';
 function applyLoad(j){
   who=j.who;db.students=j.students||[];db.templates=(j.templates||[]).map(t=>({...t,no:+t.no||0}));
   const keep=pending.size?db.records:{};db.records={};
-  for(const r of j.records||[]){const k=r.sid+'|'+r.tid;db.records[k]=pending.has(k)&&keep[k]?keep[k]:{date:'',self:[],coach:[],good:'',issue:'',coachNote:'',...r}}
+  for(const r of j.records||[]){const k=r.sid+'|'+r.tid;db.records[k]=pending.has(k)&&keep[k]?keep[k]:{date:'',self:[],coach:[],good:'',issue:'',coachNote:'',next:'',...r}}
   if(!isCoach())ui.stu=who.sid;else if(!db.students.some(s=>s.id===ui.stu))ui.stu=db.students[0]?.id||'';
   if(!tplById(ui.tpl))ui.tpl=sorted().find(t=>status(rec(ui.stu,t.id))<2)?.id||sorted()[0]?.id||'';
   if(!isCoach()&&ui.tab==='set')ui.tab='sheet';
@@ -321,6 +321,7 @@ function renderSheet(){
     ${area('good','② 今日できるようになったこと（本人記入）',S,false,'例）前衛の立ち位置がわかった')}
     ${area('issue','③ 自分で感じた課題（本人記入）',S,false,'例）打ったあと止まってしまう')}
     ${C||r.cDone?area('coachNote','④ コーチからの個別修正ポイント（赤ペン）',C,true,'次回までに意識してほしいこと'):'<h3>④ コーチからの個別修正ポイント（赤ペン）</h3><div class="ro" style="color:var(--sub)">コーチの評価が届くとここに表示されます</div>'}
+    ${area('next','⑤ 次回までに取り組むこと・次回の目標（本人記入）',S,false,'例）打ったら1歩戻る。次回は○を3つ以上')}
     <div class="bar"><span class="msg" id="msg">${S?(r.sDone?'提出済み（直すと自動で保存されます）':'入力は自動保存されます。書けたら「提出」'):(r.cDone?'返却済み（直すと自動で保存されます）':'入力は自動保存されます。書けたら「返却」')}</span>
       <button class="btn${C?' red':''}" id="submit">${S?(r.sDone?'提出済み ✓':'コーチに提出'):(r.cDone?'返却済み ✓':'生徒に返却')}</button></div>
   </div>`;
@@ -339,7 +340,7 @@ function renderProg(){
   const g=gapN?gapSum/gapN:0,gapTxt=!gapN?'—':g>0.4?'高め':g<-0.4?'控えめ':'一致';
   const tbl=rows.map(({t,r})=>t.items.map((it,i)=>{const a=r.self?.[i]||'',b=r.cDone?(r.coach?.[i]||''):'';let gp='';if(a in PT&&b in PT){const d=PT[a]-PT[b];if(d>=2)gp='<span class="gap hi">自己評価が高め</span>';else if(d<=-2)gp='<span class="gap lo">もっと自信を</span>'}
     return `<tr><td>第${t.no}回 ${esc(t.title)}</td><td>${esc(it)}${gp}</td><td class="m">${esc(a)||'－'}</td><td class="m"><em>${esc(b)||'－'}</em></td></tr>`}).join('')).join('');
-  const hist=[...rows].reverse().filter(x=>x.r.issue||x.r.cDone&&x.r.coachNote).map(({t,r})=>`<div><b>第${t.no}回 ${esc(r.date)}</b>${r.issue?`<p>課題：${esc(r.issue)}</p>`:''}${r.cDone&&r.coachNote?`<p class="r">${esc(r.coachNote)}</p>`:''}</div>`).join('');
+  const hist=[...rows].reverse().filter(x=>x.r.issue||x.r.next||x.r.cDone&&x.r.coachNote).map(({t,r})=>`<div><b>第${t.no}回 ${esc(r.date)}</b>${r.issue?`<p>課題：${esc(r.issue)}</p>`:''}${r.cDone&&r.coachNote?`<p class="r">${esc(r.coachNote)}</p>`:''}${r.next?`<p>次回の目標：${esc(r.next)}</p>`:''}</div>`).join('');
   v.innerHTML=`<div class="kpis">
     <div class="kpi"><small>最新のコーチ評価</small><b>${lastC?pct(lastC.r.coach)+'%':'—'}</b><small>${lastC?'第'+lastC.t.no+'回':'評価待ち'}${diff!=null?`（初回から${diff>=0?'+':''}${diff}）`:''}</small></div>
     <div class="kpi"><small>記録した回</small><b>${rows.length}</b><small>回（全${db.templates.length}回）</small></div>
@@ -350,7 +351,7 @@ function renderProg(){
     <svg class="chart" id="chart" role="img" aria-label="回ごとの達成率グラフ"></svg></div>
   <div class="card"><h3 style="margin-top:0">項目ごとの評価</h3>
     <table class="stack"><thead><tr><th>回</th><th>項目</th><th>自己</th><th>コーチ</th></tr></thead><tbody>${tbl}</tbody></table></div>
-  <div class="card"><h3 style="margin-top:0">課題と赤ペンの履歴（新しい順）</h3><div class="hist">${hist||'<p class="empty">まだありません</p>'}</div></div>`;
+  <div class="card"><h3 style="margin-top:0">課題・赤ペン・次回の目標の履歴（新しい順）</h3><div class="hist">${hist||'<p class="empty">まだありません</p>'}</div></div>`;
   chartRows=rows;drawChart();ro.observe($('chart'));
 }
 
