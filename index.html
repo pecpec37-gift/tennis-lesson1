@@ -111,8 +111,8 @@ textarea.red{color:var(--red);background:var(--redbg);border-color:var(--red)}
     <div class="login">
       <form class="card" id="f-stu">
         <h2>生徒の方</h2>
-        <p>コーチから受け取った「合言葉」を入力してください。</p>
-        <input id="in-code" autocomplete="off" autocapitalize="characters" placeholder="合言葉（6文字）" aria-label="合言葉">
+        <p>コーチから受け取った「合言葉」を入力してください。数字は全角でも大丈夫です。</p>
+        <input id="in-code" autocomplete="off" placeholder="合言葉（例：青空12）" aria-label="合言葉">
         <button class="btn" type="submit">はじめる</button>
       </form>
       <form class="card" id="f-coa">
@@ -125,7 +125,7 @@ textarea.red{color:var(--red);background:var(--redbg);border-color:var(--red)}
     <p class="err" id="login-err" role="alert"></p>
     <div class="demo" id="demo-hint" hidden>
       <b>デモモードで動いています</b>（サーバー未設定。記録はこの端末だけに保存）<br>
-      生徒の合言葉：<b>HANA26</b>（田中 花子）／ <b>KEN226</b>（佐藤 健）　コーチ：<b>coach</b>
+      生徒の合言葉：<b>青空12</b>（田中 花子）／ <b>若葉35</b>（佐藤 健）　コーチ：<b>coach</b>
     </div>
   </section>
   <section id="v-sheet" hidden></section>
@@ -179,6 +179,9 @@ const DEMO=!API_URL;
 const SKEY='tennis-eval-session', LKEY='tennis-eval-demo-v2';
 const MK=['◎','○','△','×'], PT={'◎':3,'○':2,'△':1,'×':0};
 const STU_F=['date','self','good','issue','next','sDone'], COA_F=['coach','coachNote','cDone'];
+const normCode=c=>String(c||'').normalize('NFKC').replace(/\s/g,'').toUpperCase();
+const CODE_WORDS='青空 若葉 春風 夏空 秋桜 雪国 朝日 夕日 星空 月夜 花火 紅葉 新緑 海辺 山道 森林 小川 虹色 白雲 太陽 大地 銀河 流星 草原 快晴 疾風 全力 笑顔 元気 勇気 希望 友情 努力 前進 挑戦 青春'.split(' ');
+const makeCode=used=>{let c;do{c=CODE_WORDS[Math.floor(Math.random()*CODE_WORDS.length)]+(10+Math.floor(Math.random()*90))}while(used.includes(c));return c};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const $=id=>document.getElementById(id);
@@ -188,7 +191,7 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return 
 function demoSample(){
   const items1=['後衛・前衛の基本ポジションがわかる','相手の後衛・前衛の位置を確認できる','打球後に止まらず、次の位置へ動ける','相手が打つ前に、相手の体勢を見られる','ペアと同じ場所に寄らず、空いた場所を守れる'];
   return {
-    students:[{id:'s1',name:'田中 花子',code:'HANA26'},{id:'s2',name:'佐藤 健',code:'KEN226'}],
+    students:[{id:'s1',name:'田中 花子',code:'青空12'},{id:'s2',name:'佐藤 健',code:'若葉35'}],
     templates:[
       {id:'t1',no:1,title:'雁行陣',items:items1},
       {id:'t2',no:2,title:'雁行陣（前衛の動き）',items:['ボールの位置に合わせて前衛が左右に動ける','チャンスボールでポーチに出られる','ロブを上げられたらペアに声をかけられる','相手が打つ前に、相手の体勢を見られる','ペアと同じ場所に寄らず、空いた場所を守れる']},
@@ -203,10 +206,10 @@ function demoSample(){
   };
 }
 function demoApi(action,d,a){
-  const L=ls.get(LKEY)||demoSample();
+  let L=ls.get(LKEY);if(!L||L.students?.some(s=>/^[A-Z0-9]{6}$/.test(s.code)&&['HANA26','KEN226'].includes(s.code)))L=demoSample();
   let who=null;
   if(a?.role==='coach'&&a.pass==='coach')who={role:'coach',name:'コーチ'};
-  if(a?.role==='student'){const s=L.students.find(s=>s.code===String(a.code||'').trim().toUpperCase());if(s)who={role:'student',sid:s.id,name:s.name}}
+  if(a?.role==='student'){const s=L.students.find(s=>normCode(s.code)===normCode(a.code));if(s)who={role:'student',sid:s.id,name:s.name}}
   if(!who)throw new Error('auth');
   const coachOnly=()=>{if(who.role!=='coach')throw new Error('forbidden')};
   const done=r=>{ls.set(LKEY,L);return r};
@@ -219,8 +222,10 @@ function demoApi(action,d,a){
       const k=d.sid+'|'+d.tid,r=L.records[k]||={sid:d.sid,tid:d.tid};
       for(const f of (who.role==='coach'?COA_F:STU_F))if(f in d.fields)r[f]=d.fields[f];
       return done({record:r})}
-    case 'addStudent':{coachOnly();const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code;do{code=Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join('')}while(L.students.some(s=>s.code===code));
-      L.students.push({id:'s'+Date.now(),name:d.name,code});return done({})}
+    case 'addStudent':{coachOnly();L.students.push({id:'s'+Date.now(),name:d.name,code:makeCode(L.students.map(s=>normCode(s.code)))});return done({})}
+    case 'setCode':{coachOnly();const st=L.students.find(s=>s.id===d.id);if(!st)throw new Error('no_student');const used=L.students.filter(s=>s!==st).map(s=>normCode(s.code));
+      let code;if(d.code){code=normCode(d.code);if(code.length<2||code.length>12)throw new Error('合言葉は2〜12文字にしてください');if(used.includes(code))throw new Error('その合言葉は他の生徒が使っています')}else code=makeCode(used);
+      st.code=code;return done({code})}
     case 'delStudent':coachOnly();L.students=L.students.filter(s=>s.id!==d.id);for(const k in L.records)if(k.startsWith(d.id+'|'))delete L.records[k];return done({});
     case 'addTemplate':coachOnly();L.templates.push({id:'t'+Date.now(),no:+d.no||1,title:d.title,items:d.items});return done({});
     case 'delTemplate':coachOnly();L.templates=L.templates.filter(t=>t.id!==d.id);for(const k in L.records)if(k.endsWith('|'+d.id))delete L.records[k];return done({});
@@ -245,6 +250,7 @@ function sync(text,bad,keep){const el=$('sync');el.textContent=text;el.className
 let who=null;
 let db={students:[],templates:[],records:{}};
 const ui={tab:'sheet',stu:'',tpl:''};
+let editCode='';
 const rec=(s,t)=>db.records[s+'|'+t];
 const getRec=(s,t)=>db.records[s+'|'+t]||={sid:s,tid:t,date:today(),self:[],coach:[],good:'',issue:'',coachNote:'',next:'',sDone:false,cDone:false};
 const tplById=id=>db.templates.find(t=>t.id===id);
@@ -371,8 +377,10 @@ const ro=new ResizeObserver(()=>drawChart());
 function renderSet(){
   const v=$('v-set');
   v.innerHTML=`<div class="card"><h3 style="margin-top:0">生徒の登録と合言葉</h3>
-    <p class="note" style="margin-top:0">生徒を追加すると合言葉が自動で作られます。合言葉を生徒に伝えると、生徒は自分のスマホでログインできます。</p>
-    <div class="list">${db.students.map(s=>`<div><span>${esc(s.name)}　<span class="code">${esc(s.code)}</span></span><button class="x" data-del-stu="${esc(s.id)}">削除</button></div>`).join('')||'<p class="msg">まだいません</p>'}</div>
+    <p class="note" style="margin-top:0">生徒を追加すると合言葉（漢字2文字＋数字2けた）が自動で作られます。「変更」で好きな合言葉にもできます。</p>
+    <div class="list">${db.students.map(s=>editCode===s.id
+      ?`<div style="flex-wrap:wrap"><span style="flex:1 1 100%">${esc(s.name)} さんの新しい合言葉</span><input id="code-in" value="${esc(s.code)}" aria-label="新しい合言葉" style="flex:1 1 140px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px"><button class="btn" data-save-code="${esc(s.id)}">保存</button><button class="btn ghost" data-auto-code="${esc(s.id)}">おまかせ</button><button class="x" id="code-cancel">やめる</button></div>`
+      :`<div><span>${esc(s.name)}　<span class="code">${esc(s.code)}</span></span><span style="white-space:nowrap"><button class="x" style="color:var(--court)" data-edit-code="${esc(s.id)}">変更</button><button class="x" data-del-stu="${esc(s.id)}">削除</button></span></div>`).join('')||'<p class="msg">まだいません</p>'}</div>
     <div class="row"><input id="new-stu" placeholder="生徒の名前" aria-label="生徒の名前"><button class="btn" id="add-stu" style="flex:0 0 auto">追加</button></div></div>
   <div class="card"><h3 style="margin-top:0">練習回（チェック項目）の作成</h3>
     <div class="list">${sorted().map(t=>`<div><span>第${t.no}回｜${esc(t.title)}（${t.items.length}項目）</span><button class="x" data-del-tpl="${esc(t.id)}">削除</button></div>`).join('')}</div>
@@ -384,7 +392,7 @@ function renderSet(){
 
 function render(){renderHeader();if(!who)return;if(ui.tab==='sheet')renderSheet();if(ui.tab==='prog')renderProg();if(ui.tab==='set'&&isCoach())renderSet()}
 
-function logout(){sess=null;who=null;ls.del(SKEY);db={students:[],templates:[],records:{}};ui.stu='';ui.tpl='';ui.tab='sheet';render()}
+function logout(){editCode='';sess=null;who=null;ls.del(SKEY);db={students:[],templates:[],records:{}};ui.stu='';ui.tpl='';ui.tab='sheet';render()}
 async function login(a){
   $('login-err').textContent='';sess=a;
   try{const j=await call('load');ls.set(SKEY,a);applyLoad(j);render();$('in-pass').value='';$('in-code').value=''}
@@ -392,7 +400,7 @@ async function login(a){
 }
 
 /* ---------- 操作 ---------- */
-$('f-stu').addEventListener('submit',e=>{e.preventDefault();const c=$('in-code').value.trim().toUpperCase();if(c)login({role:'student',code:c})});
+$('f-stu').addEventListener('submit',e=>{e.preventDefault();const c=normCode($('in-code').value);if(c)login({role:'student',code:c})});
 $('f-coa').addEventListener('submit',e=>{e.preventDefault();const p=$('in-pass').value;if(p)login({role:'coach',pass:p})});
 $('stu').addEventListener('change',e=>{ui.stu=e.target.value;ui.tpl='';ui.tpl=sorted().find(t=>status(rec(ui.stu,t.id))===1)?.id||sorted()[0]?.id||'';render()});
 
@@ -411,6 +419,13 @@ document.addEventListener('click',async e=>{
     if(ok){render();$('msg').textContent=C?'生徒に返却しました ✓':'コーチに提出しました ✓'}else{b.disabled=false}
     return}
   const act=async(action,d,okMsg)=>{b.disabled=true;sync('保存中…',false,true);try{await call(action,d);await reload(true);sync(okMsg||'保存しました ✓')}catch(err){sync(errText(err),true);b.disabled=false}};
+  if(b.dataset.editCode){editCode=b.dataset.editCode;renderSet();$('code-in')?.focus();return}
+  if(b.id==='code-cancel'){editCode='';renderSet();return}
+  if(b.dataset.saveCode||b.dataset.autoCode){const id=b.dataset.saveCode||b.dataset.autoCode,code=b.dataset.saveCode?normCode($('code-in').value):'';
+    if(b.dataset.saveCode&&!code){$('code-in').focus();return}
+    b.disabled=true;sync('保存中…',false,true);
+    try{const j=await call('setCode',{id,code});editCode='';await reload(true);sync('合言葉を「'+j.code+'」にしました ✓')}catch(err){sync(errText(err),true);b.disabled=false}
+    return}
   if(b.id==='add-stu'){const n=$('new-stu').value.trim();if(n)act('addStudent',{name:n},'生徒を追加しました ✓');return}
   if(b.dataset.delStu){if(b.dataset.ok!=='1'){b.textContent='本当に削除（記録も消えます）';b.dataset.ok='1';return}act('delStudent',{id:b.dataset.delStu},'削除しました');return}
   if(b.id==='add-tpl'){const title=$('new-title').value.trim(),items=$('new-items').value.split('\n').map(s=>s.trim()).filter(Boolean),no=+$('new-no').value||1;
